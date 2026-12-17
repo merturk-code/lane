@@ -3077,17 +3077,65 @@ function openAddForm(lngLat) {
 
 /* ---------- Adres arama ---------- */
 
+// Arama (v15): mekanlar (Starbucks, benzinlik...) Search Box'tan en yakindan uzaga; adres/posta kodu geocoder'dan.
+function searchCenter() {
+  if (lastMe && Date.now() - lastMe.t < 15 * 60000) return [lastMe.lon, lastMe.lat];
+  if (map && loaded) { const c = map.getCenter(); return [c.lng, c.lat]; }
+  return [REGION.lon, REGION.lat];
+}
+
 async function suggest(q, limit) {
-  const url = 'https://api.mapbox.com/search/geocode/v6/forward?q=' + encodeURIComponent(q) +
-    '&autocomplete=true&limit=' + (limit || 5) + REGION.geo + '&access_token=' + TOKEN;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Adres servisi hata verdi (' + res.status + ')');
-  const j = await res.json();
-  return (j.features || []).map((f) => {
+  const n = limit || 5;
+  const c = searchCenter();
+  const prox = c[0].toFixed(5) + ',' + c[1].toFixed(5);
+  const country = REGION.id === 'tr' ? 'tr' : 'gb';
+  const lang = REGION.id === 'tr' ? 'tr' : 'en';
+  const sbUrl = 'https://api.mapbox.com/search/searchbox/v1/forward?q=' + encodeURIComponent(q) +
+    '&proximity=' + prox + '&country=' + country + '&language=' + lang + '&limit=10' +
+    '&types=poi,address,street,postcode,place,locality,neighborhood&access_token=' + TOKEN;
+  const geoUrl = 'https://api.mapbox.com/search/geocode/v6/forward?q=' + encodeURIComponent(q) +
+    '&autocomplete=true&limit=' + n + REGION.geo.replace(/&proximity=[^&]*/, '') + '&proximity=' + prox + '&access_token=' + TOKEN;
+  const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const res = await Promise.all([get(sbUrl), get(geoUrl)]);
+  const sb = res[0], geo = res[1];
+  if (!sb && !geo) throw new Error('Adres servisine ulaşılamadı.');
+  const dist = (lon, lat) => Math.hypot((lon - c[0]) * KX, (lat - c[1]) * KY);
+  const pois = [], others = [];
+  ((sb && sb.features) || []).forEach((f) => {
+    const p = f.properties || {};
+    const co = p.coordinates || {};
+    const lon = typeof co.longitude === 'number' ? co.longitude : f.geometry.coordinates[0];
+    const lat = typeof co.latitude === 'number' ? co.latitude : f.geometry.coordinates[1];
+    const d = dist(lon, lat);
+    if (p.feature_type === 'poi') {
+      const addr = p.full_address || p.address || p.place_formatted || '';
+      pois.push({ name: (p.name || q) + ', ' + fmtDist(d) + ' · ' + addr.replace(/,/g, ' ·'), lon: lon, lat: lat, d: d, poi: true });
+    } else {
+      others.push({ name: p.full_address || ((p.name || q) + (p.place_formatted ? ', ' + p.place_formatted : '')), lon: lon, lat: lat, d: d });
+    }
+  });
+  const addrs = ((geo && geo.features) || []).map((f) => {
     const p = f.properties || {};
     const name = p.full_address || ((p.name || q) + (p.place_formatted ? ', ' + p.place_formatted : ''));
     return { name: name, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] };
   });
+  // Adi aranan kelimeyle eslesen mekanlar once, sonra mesafe
+  const norm = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]/g, '');
+  const nq = norm(q);
+  const hit = (r) => (nq && norm(r.name.split(',')[0]).indexOf(nq) >= 0 ? 0 : 1);
+  pois.sort((x, y) => (hit(x) - hit(y)) || (x.d - y.d));
+  // Rakam iceren arama (posta kodu, kapi no) once adres; degilse once yakin mekanlar
+  const looksLikeAddress = /\d/.test(q);
+  let out = looksLikeAddress || !pois.length
+    ? addrs.slice(0, 2).concat(pois.slice(0, n), addrs.slice(2), others)
+    : pois.slice(0, Math.max(1, n - 1)).concat(addrs.slice(0, 1));
+  if (!out.length) out = others;
+  const seen = [];
+  return out.filter((r) => {
+    if (seen.some((x) => Math.abs(x.lon - r.lon) < 2e-4 && Math.abs(x.lat - r.lat) < 2e-4)) return false;
+    seen.push(r);
+    return true;
+  }).slice(0, n).map((r) => ({ name: r.name, lon: r.lon, lat: r.lat }));
 }
 
 async function geocodeFirst(q) {
