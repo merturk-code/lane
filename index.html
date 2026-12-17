@@ -632,6 +632,16 @@
   #assist > .as-main { grid-column: 1 / -1; }
   #assist > #asStats { grid-column: 1; }
   #vIdle > #editPlaces { grid-column: 2; align-self: center; }
+  /* Uzun basista yazi secimi / iOS menusu cikmasin; kutular yazilabilir kalsin */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  /* Arac menusu: govde tipleri (yandan gorunum) */
+  .menu { max-height: calc(100vh - 140px); overflow-y: auto; }
+  .bodyrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 4px 6px; }
+  .bodychip { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; border-radius: 10px; background: var(--field); color: var(--fg); padding: 7px 4px 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .bodychip:hover { background: var(--btn-hover); }
+  .bodychip[aria-checked="true"] { background: var(--inv-bg); color: var(--inv-fg); }
+  .bodyic svg { width: 66px; height: 26px; display: block; }
   .cq-poi { width: 100%; justify-content: center; margin-top: 8px; font-size: 13px; }
   .cq-poi svg.i { width: 16px; height: 16px; }
 </style>
@@ -987,9 +997,9 @@ const LIGHT_TR = { auto: 'Otomatik', dawn: 'Sabah', day: 'Gündüz', dusk: 'Akş
 
 // Rota renkleri: ince gradyan cizgi + yumusak isilti
 const ROUTE_COL = {
-  light: { a: '#4c5bff', b: '#a35cff', glow: '#6b5cff', glowOp: 0.34, coreOp: 0.5, ring: '#14161a' },
-  dark:  { a: '#8a94ff', b: '#d88cff', glow: '#9b7dff', glowOp: 0.62, coreOp: 0.7, ring: '#ffffff' },
-  neon:  { a: '#19e6ff', b: '#ff2fd1', glow: '#ff3fd8', glowOp: 0.8, coreOp: 0.8, ring: '#ffffff' }
+  light: { a: '#4c5bff', b: '#a35cff', glow: '#6b5cff', glowOp: 0.34, coreOp: 0.5, ring: '#14161a', trail: [96, 104, 160] },
+  dark:  { a: '#8a94ff', b: '#d88cff', glow: '#9b7dff', glowOp: 0.62, coreOp: 0.7, ring: '#ffffff', trail: [150, 158, 210] },
+  neon:  { a: '#19e6ff', b: '#ff2fd1', glow: '#ff3fd8', glowOp: 0.8, coreOp: 0.8, ring: '#ffffff', trail: [120, 200, 220] }
 };
 const DRAW_MS = 1400;     // rotanin kendini cizme suresi
 const COMET_RUN = 3000;   // isigin rota boyunca akma suresi
@@ -2440,6 +2450,33 @@ function routeGradient(c) {
 function cometExpr(t) {
   return ['interpolate', ['linear'], ['line-progress']].concat(cometStops(t));
 }
+// Gecilen iz: arabaya yakin kisim %55, 400 m geride %16 opaklik
+function trailGradient(f, total, c) {
+  const col = (a) => 'rgba(' + c.trail.join(',') + ',' + a + ')';
+  const far = Math.max(0, f - 400 / Math.max(1, total));
+  const stops = [[0, col(0.16)]];
+  if (far > 1e-4) stops.push([far, col(0.16)]);
+  if (f > stops[stops.length - 1][0] + 1e-4) stops.push([f, col(0.55)]);
+  if (1 > stops[stops.length - 1][0] + 1e-4) stops.push([1, col(0.55)]);
+  return ['interpolate', ['linear'], ['line-progress']].concat(stops.reduce((acc, x) => acc.concat(x), []));
+}
+
+// Surus: onu normal, arkasi soluk iz. f = arabanin rota uzerindeki orani
+function navTrim(f, force) {
+  trimRoute([0, f]);
+  try {
+    map.setPaintProperty('route-trail', 'line-trim-offset', [Math.max(0, Math.min(1, f)), 1]);
+    const now = performance.now();
+    if (force || !nav || now - (nav.trailAt || 0) > 1000) {
+      if (nav) nav.trailAt = now;
+      map.setPaintProperty('route-trail', 'line-gradient', trailGradient(f, routeInfo ? routeInfo.total : 1, routeColors()));
+    }
+  } catch (e) { /* yok say */ }
+}
+function hideTrail() {
+  try { map.setPaintProperty('route-trail', 'line-trim-offset', [0, 1]); } catch (e) { /* yok say */ }
+}
+
 function routeColors() {
   if (keyifOn) return ROUTE_COL.neon;
   return isDark(currentPreset || effectiveLight()) ? ROUTE_COL.dark : ROUTE_COL.light;
@@ -2452,6 +2489,7 @@ function applyRouteColors() {
   map.setPaintProperty('route-glow', 'line-color', c.glow);
   map.setPaintProperty('route-glow', 'line-opacity', c.glowOp);
   if (map.getLayer('route-core')) map.setPaintProperty('route-core', 'line-opacity', c.coreOp);
+  if (nav && map.getLayer('route-trail')) navTrim(nav.trimF || 0, true);
   map.setPaintProperty('route-cam-ring', 'circle-stroke-color', c.ring);
   if (map.getLayer('turn-casing')) {
     map.setPaintProperty('turn-casing', 'line-color', c.a);
@@ -2504,13 +2542,22 @@ function initLayers() {
 
   // Rota (v15): genis yumusak isilti + kalin gradyan cizgi + ortada parlak cekirdek.
   // Yukseklik referansi yok: katmanlar ayni duzlemde birbiriyle "kavga edip" titremesin, sirayla cizilsin.
+  // Gecilen yol: arabanin arkasinda soluk iz, geride kaldikca daha da soluklasir
+  map.addLayer({
+    id: 'route-trail', type: 'line', source: 'route', slot: ROUTE_SLOT, layout: round,
+    paint: {
+      'line-gradient': trailGradient(0, 1, c),
+      'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3.2, 13, 5, 16, 8.5, 18.5, 15],
+      'line-trim-offset': [0, 1],
+      'line-emissive-strength': 1
+    }
+  });
   map.addLayer({
     id: 'route-glow', type: 'line', source: 'route', slot: ROUTE_SLOT, layout: round,
     paint: {
       'line-color': c.glow, 'line-opacity': c.glowOp,
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 14, 13, 22, 16, 36, 18.5, 58],
       'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 7, 16, 18, 18.5, 26],
-      'line-occlusion-opacity': 0.25,
       'line-emissive-strength': 1
     }
   });
@@ -2519,7 +2566,6 @@ function initLayers() {
     paint: {
       'line-gradient': routeGradient(c),
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 6.5, 16, 11, 18.5, 19],
-      'line-occlusion-opacity': 0.45,
       'line-emissive-strength': 1
     }
   });
@@ -2531,7 +2577,6 @@ function initLayers() {
     paint: {
       'line-color': ['match', ['get', 'lvl'], 1, TRAFFIC_COL[1], 2, TRAFFIC_COL[2], TRAFFIC_COL[3]],
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 6.5, 16, 11, 18.5, 19],
-      'line-occlusion-opacity': 0.45,
       'line-emissive-strength': 1
     }
   });
@@ -2551,7 +2596,6 @@ function initLayers() {
       'line-color': '#ffffff', 'line-opacity': c.coreOp,
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 13, 2, 16, 3.4, 18.5, 5.5],
       'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 16, 1.6],
-      'line-occlusion-opacity': 0.3,
       'line-emissive-strength': 1
     }
   });
@@ -2560,22 +2604,22 @@ function initLayers() {
   map.addSource('turn', { type: 'geojson', data: empty });
   try {
     map.addLayer({
-      id: 'turn-casing', type: 'line', source: 'turn', slot: 'top', layout: round,
+      id: 'turn-casing', type: 'line', source: 'turn', slot: 'middle', layout: round,
       filter: ['==', ['get', 'k'], 'line'],
       paint: { 'line-color': c.a, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 12, 18, 25], 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-head-casing', type: 'line', source: 'turn', slot: 'top', layout: { 'line-join': 'round' },
+      id: 'turn-head-casing', type: 'line', source: 'turn', slot: 'middle', layout: { 'line-join': 'round' },
       filter: ['==', ['get', 'k'], 'head'],
       paint: { 'line-color': c.a, 'line-width': 5, 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-line', type: 'line', source: 'turn', slot: 'top', layout: round,
+      id: 'turn-line', type: 'line', source: 'turn', slot: 'middle', layout: round,
       filter: ['==', ['get', 'k'], 'line'],
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 7, 18, 15], 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-head', type: 'fill', source: 'turn', slot: 'top',
+      id: 'turn-head', type: 'fill', source: 'turn', slot: 'middle',
       filter: ['==', ['get', 'k'], 'head'],
       paint: { 'fill-color': '#ffffff', 'fill-emissive-strength': 1 }
     });
@@ -3719,9 +3763,49 @@ function makeEnvScene() {
   return sc;
 }
 
-// Ozgun low-poly spor coupe. Profil duzlemi: x boy (burun x=0), y yukari, z genislik.
+// v15: dort govde tipi. Profil duzlemi: x boy (burun x=0), y yukari, z genislik.
+// Ayni profil hem 3B modeli hem menudeki yandan gorunum ikonunu cizer.
+const CAR_BODIES = {
+  coupe: {
+    name: 'Coupe', L: 4.7, W: 1.86, wr: 0.34, wx: [0.98, 3.72], head: 0.63, tail: 0.74, mir: [1.6, 0.98],
+    body: [['M', .12, .24], ['L', 4.52, .24], ['Q', 4.70, .26, 4.70, .46], ['L', 4.66, .72], ['Q', 4.60, .88, 4.38, .90], ['L', 3.55, .92], ['L', 1.35, .88], ['Q', .45, .80, .14, .70], ['Q', 0, .62, .02, .44], ['Q', .04, .26, .12, .24]],
+    glass: [['M', 1.42, .86], ['L', 2.22, 1.27], ['Q', 2.62, 1.36, 3.08, 1.31], ['Q', 3.62, 1.17, 3.98, .90], ['L', 1.42, .86]], gw: 1.44,
+    roof: [['M', 2.28, 1.30], ['Q', 2.64, 1.41, 3.08, 1.36], ['L', 3.04, 1.30], ['Q', 2.64, 1.34, 2.32, 1.27], ['L', 2.28, 1.30]], rw: 1.30
+  },
+  sedan: {
+    name: 'Sedan', L: 4.85, W: 1.84, wr: 0.34, wx: [1.02, 3.86], head: 0.68, tail: 0.86, mir: [1.72, 1.06],
+    body: [['M', .12, .26], ['L', 4.70, .26], ['Q', 4.85, .28, 4.85, .50], ['L', 4.82, .86], ['Q', 4.78, .98, 4.55, .99], ['L', 3.95, 1.00], ['L', 1.50, .96], ['Q', .55, .86, .16, .76], ['Q', 0, .68, .02, .48], ['Q', .04, .28, .12, .26]],
+    glass: [['M', 1.55, .94], ['L', 2.30, 1.40], ['Q', 2.75, 1.48, 3.25, 1.44], ['Q', 3.60, 1.38, 4.00, .99], ['L', 1.55, .94]], gw: 1.46,
+    roof: [['M', 2.36, 1.43], ['Q', 2.78, 1.53, 3.25, 1.49], ['L', 3.22, 1.43], ['Q', 2.78, 1.47, 2.40, 1.40], ['L', 2.36, 1.43]], rw: 1.34
+  },
+  hatch: {
+    name: 'Hatchback', L: 4.15, W: 1.78, wr: 0.33, wx: [0.92, 3.30], head: 0.70, tail: 0.92, mir: [1.62, 1.08],
+    body: [['M', .12, .26], ['L', 4.02, .26], ['Q', 4.15, .28, 4.15, .50], ['L', 4.12, .92], ['Q', 4.08, 1.00, 3.95, 1.01], ['L', 1.40, .98], ['Q', .55, .88, .16, .78], ['Q', 0, .70, .02, .50], ['Q', .04, .28, .12, .26]],
+    glass: [['M', 1.45, .96], ['L', 2.20, 1.42], ['Q', 2.80, 1.50, 3.55, 1.47], ['Q', 3.85, 1.44, 4.02, 1.00], ['L', 1.45, .96]], gw: 1.42,
+    roof: [['M', 2.26, 1.45], ['Q', 2.80, 1.55, 3.55, 1.52], ['L', 3.52, 1.46], ['Q', 2.80, 1.49, 2.30, 1.42], ['L', 2.26, 1.45]], rw: 1.32
+  },
+  suv: {
+    name: 'SUV', L: 4.75, W: 1.96, wr: 0.40, wx: [1.05, 3.80], head: 0.88, tail: 1.02, mir: [1.55, 1.22],
+    body: [['M', .14, .40], ['L', 4.60, .40], ['Q', 4.75, .42, 4.75, .64], ['L', 4.73, 1.08], ['Q', 4.70, 1.16, 4.55, 1.17], ['L', 1.30, 1.12], ['Q', .45, 1.06, .14, .96], ['Q', 0, .88, .02, .64], ['Q', .04, .42, .14, .40]],
+    glass: [['M', 1.38, 1.10], ['L', 2.05, 1.66], ['Q', 2.25, 1.74, 2.60, 1.74], ['L', 4.30, 1.72], ['Q', 4.55, 1.70, 4.62, 1.17], ['L', 1.38, 1.10]], gw: 1.60,
+    roof: [['M', 2.20, 1.72], ['L', 4.28, 1.71], ['L', 4.28, 1.79], ['Q', 2.40, 1.82, 2.20, 1.78], ['L', 2.20, 1.72]], rw: 1.50
+  }
+};
+const BODY_ORDER = ['suv', 'coupe', 'sedan', 'hatch'];
+function carBody() { return CAR_BODIES[prefs.body] || CAR_BODIES.coupe; }
+
+// Menudeki yandan gorunum (SVG, y asagi)
+function bodySvg(id) {
+  const B = CAR_BODIES[id];
+  const path = (cmds) => cmds.map((c) => c[0] + c.slice(1).map((v, i) => (i % 2 ? (2 - v) : v).toFixed(2)).join(' ')).join(' ') + 'Z';
+  const wheels = B.wx.map((x) => '<circle cx="' + x + '" cy="' + (2 - B.wr) + '" r="' + B.wr + '" fill="currentColor"/>').join('');
+  return '<svg viewBox="-0.1 0.05 5.05 2" aria-hidden="true"><path d="' + path(B.glass) + '" fill="currentColor" opacity=".38"/>' +
+    '<path d="' + path(B.body) + '" fill="currentColor"/>' + wheels + '</svg>';
+}
+
 function buildCarModel(colorHex) {
-  const L = CAR_LEN, W = 1.86;
+  const B = carBody();
+  const L = B.L, W = B.W;
   const mats = {
     paint: new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.45, roughness: 0.28 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x0c151b, metalness: 0.3, roughness: 0.06 }),
@@ -3731,77 +3815,56 @@ function buildCarModel(colorHex) {
     tail: new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff2020, emissiveIntensity: 1 })
   };
   const car = new THREE.Group();
-
-  const extrude = (shape, width, bevel, size, mat) => {
+  const shapeOf = (cmds) => {
+    const sh = new THREE.Shape();
+    cmds.forEach((c) => {
+      if (c[0] === 'M') sh.moveTo(c[1], c[2]);
+      else if (c[0] === 'L') sh.lineTo(c[1], c[2]);
+      else sh.quadraticCurveTo(c[1], c[2], c[3], c[4]);
+    });
+    return sh;
+  };
+  const extrude = (cmds, width, bevel, size, mat) => {
     const depth = Math.max(0.01, width - 2 * bevel);
-    const geo = new THREE.ExtrudeGeometry(shape, {
+    const geo = new THREE.ExtrudeGeometry(shapeOf(cmds), {
       depth: depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: size, bevelSegments: 5, curveSegments: 16
     });
     geo.translate(0, 0, -depth / 2);
     geo.computeVertexNormals();
     car.add(new THREE.Mesh(geo, mat));
   };
-
-  // Govde
-  const b = new THREE.Shape();
-  b.moveTo(0.12, 0.24);
-  b.lineTo(4.52, 0.24);
-  b.quadraticCurveTo(4.70, 0.26, 4.70, 0.46);
-  b.lineTo(4.66, 0.72);
-  b.quadraticCurveTo(4.60, 0.88, 4.38, 0.90);
-  b.lineTo(3.55, 0.92);
-  b.lineTo(1.35, 0.88);
-  b.quadraticCurveTo(0.45, 0.80, 0.14, 0.70);
-  b.quadraticCurveTo(0.00, 0.62, 0.02, 0.44);
-  b.quadraticCurveTo(0.04, 0.26, 0.12, 0.24);
-  extrude(b, W, 0.16, 0.1, mats.paint);
-
-  // Cam kabin
-  const c = new THREE.Shape();
-  c.moveTo(1.42, 0.86);
-  c.lineTo(2.22, 1.27);
-  c.quadraticCurveTo(2.62, 1.36, 3.08, 1.31);
-  c.quadraticCurveTo(3.62, 1.17, 3.98, 0.90);
-  c.lineTo(1.42, 0.86);
-  extrude(c, 1.44, 0.1, 0.05, mats.glass);
-
-  // Tavan
-  const r = new THREE.Shape();
-  r.moveTo(2.28, 1.30);
-  r.quadraticCurveTo(2.64, 1.41, 3.08, 1.36);
-  r.lineTo(3.04, 1.30);
-  r.quadraticCurveTo(2.64, 1.34, 2.32, 1.27);
-  r.lineTo(2.28, 1.30);
-  extrude(r, 1.30, 0.06, 0.03, mats.paint);
+  extrude(B.body, W, 0.16, 0.1, mats.paint);   // govde
+  extrude(B.glass, B.gw, 0.1, 0.05, mats.glass); // cam kabin
+  extrude(B.roof, B.rw, 0.06, 0.03, mats.paint); // tavan
 
   // Tekerlekler
-  const tyreGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 28);
+  const tyreGeo = new THREE.CylinderGeometry(B.wr, B.wr, 0.26, 28);
   tyreGeo.rotateX(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.03, 24);
+  const rimGeo = new THREE.CylinderGeometry(B.wr * 0.65, B.wr * 0.65, 0.03, 24);
   rimGeo.rotateX(Math.PI / 2);
-  [[0.98, 1], [0.98, -1], [3.72, 1], [3.72, -1]].forEach((p) => {
+  [[B.wx[0], 1], [B.wx[0], -1], [B.wx[1], 1], [B.wx[1], -1]].forEach((p) => {
     const t = new THREE.Mesh(tyreGeo, mats.tyre);
-    t.position.set(p[0], 0.34, p[1] * (W / 2 - 0.12));
+    t.position.set(p[0], B.wr, p[1] * (W / 2 - 0.12));
     car.add(t);
     const rm = new THREE.Mesh(rimGeo, mats.rim);
-    rm.position.set(p[0], 0.34, p[1] * (W / 2 + 0.02));
+    rm.position.set(p[0], B.wr, p[1] * (W / 2 + 0.02));
     car.add(rm);
   });
 
   // Farlar, stop lambasi, aynalar
   const hl = new THREE.BoxGeometry(0.10, 0.07, 0.44);
-  [-1, 1].forEach((s) => {
+  [-1, 1].forEach((sd) => {
     const h = new THREE.Mesh(hl, mats.head);
-    h.position.set(-0.04, 0.63, s * 0.56);
+    h.position.set(-0.04, B.head, sd * (W / 2 - 0.37));
     car.add(h);
   });
-  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 1.56), mats.tail);
-  tl.position.set(4.77, 0.74, 0);
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, W - 0.3), mats.tail);
+  tl.position.set(L + 0.07, B.tail, 0);
   car.add(tl);
   const mg = new THREE.BoxGeometry(0.2, 0.1, 0.18);
-  [-1, 1].forEach((s) => {
+  [-1, 1].forEach((sd) => {
     const mm = new THREE.Mesh(mg, mats.paint);
-    mm.position.set(1.6, 0.98, s * 1.0);
+    mm.position.set(B.mir[0], B.mir[1], sd * (W / 2 + 0.07));
     car.add(mm);
   });
 
@@ -3829,7 +3892,25 @@ function buildCarModel(colorHex) {
   pivot.rotation.y = -Math.PI / 2;
   const head = new THREE.Group();
   head.add(pivot);
-  return { head: head, mats: mats, shadow: shadow, halo: halo };
+  return { head: head, mats: mats, shadow: shadow, halo: halo, len: L };
+}
+
+// Govde tipini degistir: modeli yeniden kur (renk, isik ve yansima korunur)
+function setCarBody(id) {
+  if (!CAR_BODIES[id]) return;
+  prefs.body = id;
+  jset(LS.ui, prefs);
+  if (!car3d.ok || !car3d.scene || !car3d.head) return;
+  const built = buildCarModel(carHex());
+  car3d.scene.remove(car3d.head);
+  car3d.head.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  car3d.head = built.head;
+  car3d.mats = built.mats;
+  car3d.shadow = built.shadow;
+  car3d.halo = built.halo;
+  car3d.len = built.len;
+  car3d.scene.add(car3d.head);
+  applyCarLighting();
 }
 
 function applyCarLighting() {
@@ -3876,6 +3957,7 @@ function addCar3dLayer() {
       car3d.mats = built.mats;
       car3d.shadow = built.shadow;
       car3d.halo = built.halo;
+      car3d.len = built.len;
       car3d.scene.add(car3d.head);
       car3d.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       car3d.renderer.autoClear = false;
@@ -3896,7 +3978,7 @@ function addCar3dLayer() {
       if (zoom < 9) return;
       const mc = mapboxgl.MercatorCoordinate.fromLngLat([car3d.lon, car3d.lat], 0);
       const mpp = 78271.517 * Math.cos(car3d.lat * Math.PI / 180) / Math.pow(2, zoom);
-      const k = Math.max(1, CAR_PX * mpp / CAR_LEN);
+      const k = Math.max(1, CAR_PX * mpp / (car3d.len || CAR_LEN));
       const s = mc.meterInMercatorCoordinateUnits() * k;
       car3d.head.rotation.y = -car3d.brg * Math.PI / 180;
       const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s)).multiply(CAR_ROT_X);
@@ -4153,8 +4235,8 @@ function startNav(mode) {
   // Surus sirasinda akan isik yok; gecilen kisim silinir (arabanin arkasinda cizgi kalmaz)
   routeAnim = null;
   setComet(-1);
-  trimRoute([0, 0]);
   nav.trimAt = 0; nav.trimF = 0;
+  navTrim(0, true);
   $('spdBox').hidden = false;
   $('thenRow').hidden = true;
   buildProgress();
@@ -4208,6 +4290,7 @@ function stopNav(silent, keepSpeech) {
   if (!nav) return;
   try { saveTrip(); } catch (e) { /* kayit olmazsa sorun degil */ }
   trimRoute([0, 0]);
+  hideTrail();
   hideOffer();
   $('ccNav').hidden = true;
   $('lanes').hidden = true;
@@ -4325,11 +4408,11 @@ function moveNav(lon, lat, targetBrg, along, seg, onRoute, now) {
     }
   }
 
-  // Gecilen kismi sil: cizgi arabanin altindan baslar
+  // Arabanin onu normal renk, arkasi soluk iz (araba cizginin ustunde durur)
   if (now - (nav.trimAt || 0) > 90) {
     nav.trimAt = now;
-    const f = Math.max(0, Math.min(1, (along - 3) / routeInfo.total));
-    if (Math.abs(f - (nav.trimF || 0)) > 2e-5) { nav.trimF = f; trimRoute([0, f]); }
+    const f = Math.max(0, Math.min(1, along / routeInfo.total));
+    if (Math.abs(f - (nav.trimF || 0)) > 2e-5) { nav.trimF = f; navTrim(f); }
   }
 
   const remain = Math.max(0, routeInfo.total - along);
@@ -4750,6 +4833,26 @@ function renderCarMenu() {
   mini.innerHTML = carSvg(carHex());
   prev.appendChild(mini);
   m.appendChild(prev);
+  m.appendChild(el('div', 'mhead', 'Gövde'));
+  const bodies = el('div', 'bodyrow');
+  BODY_ORDER.forEach((id) => {
+    const b = el('button', 'bodychip');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitemradio');
+    const on = (prefs.body || 'coupe') === id;
+    b.setAttribute('aria-checked', String(on));
+    const ic = el('span', 'bodyic');
+    ic.innerHTML = bodySvg(id);
+    b.appendChild(ic);
+    b.appendChild(el('span', 'bodyname', CAR_BODIES[id].name));
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setCarBody(id);
+      renderCarMenu();
+    });
+    bodies.appendChild(b);
+  });
+  m.appendChild(bodies);
   m.appendChild(el('div', 'mhead', 'Araç rengi'));
   CAR_COLORS.forEach((c) => {
     const b = el('button', 'mitem');
@@ -5380,6 +5483,7 @@ function setRouteOpacity(v) {
     map.setPaintProperty('route-comet', 'line-opacity', v);
     map.setPaintProperty('route-traffic', 'line-opacity', v);
     if (map.getLayer('route-core')) map.setPaintProperty('route-core', 'line-opacity', routeColors().coreOp * v);
+    if (map.getLayer('route-trail')) map.setPaintProperty('route-trail', 'line-opacity', v);
   } catch (e) { /* yok say */ }
 }
 
