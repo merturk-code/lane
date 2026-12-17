@@ -647,6 +647,19 @@
   .regb { flex: 1; border: 0; border-radius: 999px; padding: 7px 10px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
   .regb.on { background: var(--inv-bg); color: var(--inv-fg); }
   .spdUnit { white-space: nowrap; }
+  /* ---------- CarPlay ekrani: sadece harita, arac ve uyarilar ---------- */
+  body.carplay .tools, body.carplay #legend, body.carplay #navBottom, body.carplay #spot, body.carplay #card,
+  body.carplay #golden, body.carplay .mcard, body.carplay #camAsk, body.carplay #navOffer, body.carplay #arrive,
+  body.carplay #cpBanner, body.carplay .mapboxgl-ctrl-bottom-right { display: none !important; }
+  body.carplay .ui { top: auto !important; bottom: 12px; left: 50% !important; right: auto !important; transform: translateX(-50%); width: min(64%, 420px); align-items: center; }
+  body.carplay #nav { align-items: center; }
+  body.carplay .calert { font-size: 15px; padding: 9px 14px; }
+  body.carplay .spdbox { top: auto !important; bottom: 12px !important; right: auto !important; left: 12px !important; transform: scale(.85); transform-origin: left bottom; }
+  /* Telefonda: CarPlay bagli bilgisi */
+  .cpbanner { position: absolute; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 4px);
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+  .cpbanner::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #30a46c; }
+  body.navmode .cpbanner { bottom: auto; top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--spot-h, 0px) + 150px); }
   .cq-poi { width: 100%; justify-content: center; margin-top: 8px; font-size: 13px; }
   .cq-poi svg.i { width: 16px; height: 16px; }
 </style>
@@ -991,6 +1004,9 @@ const CACHE_MS = 24 * 60 * 60 * 1000;
 const LS = { places: 'places_v1', oldRoute: 'route_inputs_v1', userCams: 'my_cams_v1', overrides: 'cam_overrides_v1', types: 'cam_types_v1', ui: 'ui_prefs_v2', trips: 'trips_v1', cc: 'cc_entries_v1', votes: 'cam_votes_v1', region: 'region_v1', gpsRegion: 'gps_region_v1' };
 // iPhone uygulamasi (Lane Nav) icinde calisiyorsak konum, ses ve ekran native taraftan gelir
 const NATIVE = !!(window.__laneNative && window.ReactNativeWebView);
+// CarPlay ekranindaki kopya: sadece harita + Apple'in navigasyon sablonlari (kartlar native)
+const CAR = !!window.__laneCar || /[?&]app=carplay\b/.test(location.search);
+if (CAR) document.body.classList.add('carplay');
 function nativePost(m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) { /* yok say */ } }
 const ROUTE_MATCH_M = 30; // rotaya bu kadar metre yakin kameralar sayilir
 
@@ -4198,6 +4214,7 @@ function stopSpeech() {
 
 function speak(text) {
   if (!nav || !nav.sound || !text) return;
+  if (!CAR && carPlay.nav) return;   // CarPlay ekrani zaten konusuyor
   if (NATIVE) { nativePost({ type: 'speak', text: text, lang: 'tr-TR' }); return; }
   if (!('speechSynthesis' in window)) return;
   try {
@@ -4257,6 +4274,8 @@ document.addEventListener('click', unlockAudio);
 /* Baslat / bitir */
 function startNav(mode) {
   if (!routeInfo || !map || !loaded) return;
+  // CarPlay bagliyken telefondan baslatilan surus araba ekranina gider
+  if (mode === 'gps' && !CAR && NATIVE && carPlay.connected) { handoffToCar(); return; }
   if (nav) stopNav(true);
   if (mode === 'gps' && !geoOK) {
     setCardMsg('Bu tarayıcıda konum kullanılamıyor. "Sürüşü izle" ile önizleyebilirsin.', true);
@@ -4361,6 +4380,7 @@ function stopNav(silent, keepSpeech) {
   $('nav').hidden = true;
   $('navBottom').hidden = true;
   $('card').hidden = false;
+  cpPost({ nav: false });
   try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) { /* yok say */ }
   if (!silent && routeInfo) {
     setView('route');
@@ -4427,7 +4447,7 @@ function moveNav(lon, lat, targetBrg, along, seg, onRoute, now) {
     nav.turnFocus = null;
     clearTurnArrow();
   }
-  nav.camZoom += (tz - nav.camZoom) * 0.05;
+  nav.camZoom += (tz + (CAR ? carZoom : 0) - nav.camZoom) * 0.05;
   nav.camPitch += (tp - nav.camPitch) * 0.05;
   nav.focusK += (fk - nav.focusK) * 0.05;
 
@@ -4705,6 +4725,7 @@ function renderNav(remain) {
     $('manDist').textContent = fmtDist(remain);
   }
   const secs = routeInfo.duration * (routeInfo.total ? remain / routeInfo.total : 0);
+  cpNavState(remain, st, st ? Math.max(0, st.along - nav.along) : remain, secs);
   $('nEta').textContent = clockAt(Date.now() + secs * 1000);
   if (nav.mode === 'sim' || nav.gotFix) {
     $('nSub').textContent = Math.max(1, Math.round(secs / 60)) + ' dk · ' + fmtDist(remain);
@@ -6512,7 +6533,7 @@ $('spotFold').addEventListener('click', () => { spotUi.open = false; jset(LS.spo
 $('spotMini').addEventListener('click', () => { spotUi.open = true; jset(LS.spotUi, spotUi); renderSpot(); spotPoll(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && spotConnected()) spotPoll(); });
 
-spotHandleRedirect().then(() => { renderSpot(); if (spotConnected()) spotPoll(); });
+if (!CAR) spotHandleRedirect().then(() => { renderSpot(); if (spotConnected()) spotPoll(); });
 
 /* Netlify'in ucretsiz planda sag alta ekledigi "Powered by Netlify" rozeti: kontrolleri ortmesin diye alt arayuzu yukari al */
 function badgeInset() {
@@ -6531,6 +6552,122 @@ try {
 } catch (e) { /* yok say */ }
 window.addEventListener('resize', badgeInset);
 setTimeout(badgeInset, 1500);
+
+
+/* =====================================================================
+   v15: CarPlay
+   - CarPlay ekraninda bu sayfanin ikinci bir kopyasi calisir (CAR = true):
+     sadece harita, arac ve kamera uyarilari; manevra kartlari ve dugmeler Apple sablonlari.
+   - Telefondaki kopya CarPlay'in durumunu bilir: arabada yonlendirme varken susar,
+     telefondan baslatilan surusu araba ekranina gonderir.
+   ===================================================================== */
+const carPlay = { connected: false, nav: false };
+let carZoom = 0;
+let carWatch = null;
+let carFollowAt = 0;
+
+function cpPost(o) { if (CAR && NATIVE) nativePost(Object.assign({ type: 'cp' }, o)); }
+
+function cpNavState(remain, st, d, secs) {
+  if (!CAR || !nav || !routeInfo) return;
+  const now = Date.now();
+  const icon = st ? maneuverIcon(st) : 'flag';
+  const instr = st ? (st.instr || 'Rotayı takip et') : 'Varış noktası';
+  const key = icon + '|' + instr;
+  if (key === nav.cpKey && now - (nav.cpAt || 0) < 1000) return;
+  nav.cpKey = key;
+  nav.cpAt = now;
+  cpPost({
+    nav: true, instr: instr, icon: icon, dist: Math.round(d), remain: Math.round(remain), remainS: Math.round(secs),
+    dest: routeInfo.to.short || routeInfo.to.name || 'Hedef',
+    dLat: routeInfo.to.lat, dLon: routeInfo.to.lon, oLat: routeInfo.from.lat, oLon: routeInfo.from.lon
+  });
+}
+
+// CarPlay: surus yokken arac ve harita konumu takip eder (serbest surus)
+function carFreeFollow(force) {
+  if (!CAR || nav || !lastMe || !map || !loaded) return;
+  const now = performance.now();
+  if (!force && now - carFollowAt < 800) return;
+  carFollowAt = now;
+  const brg = (lastMe.heading !== null && lastMe.heading !== undefined) ? lastMe.heading : map.getBearing();
+  carSet(lastMe.lon, lastMe.lat, brg);
+  map.easeTo({ center: [lastMe.lon, lastMe.lat], bearing: brg, zoom: 16.4 + carZoom, pitch: 55, padding: navPadding(0.45), duration: 1000, easing: (t) => t });
+}
+
+function carStartFree() {
+  if (!CAR || carWatch !== null || !geoOK) return;
+  carWatch = navigator.geolocation.watchPosition((q) => {
+    lastMe = meFromPos(q, lastMe);
+    carFreeFollow(false);
+  }, () => { /* konum gelince devam */ }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+}
+
+function carRouteTo(to) {
+  const go = (lon, lat) => {
+    ends.from = { kind: 'loc', short: 'Konumum', name: 'Konumum', lon: lon, lat: lat };
+    ends.to = to;
+    planRoute().then(() => { if (!nav) cpPost({ toast: 'Rota hesaplanamadı. Biraz sonra tekrar dene.' }); });
+  };
+  if (lastMe && Date.now() - lastMe.t < 60000) go(lastMe.lon, lastMe.lat);
+  else getPosition().then((p) => go(p.coords.longitude, p.coords.latitude)).catch(() => cpPost({ toast: 'Konum alınamadı.' }));
+}
+
+// CarPlay dugmeleri ve telefondan gelen rota
+window.__laneCarCmd = function (c) {
+  if (!CAR || !c) return;
+  const cmd = c.cmd;
+  if (cmd === 'zoomIn' || cmd === 'zoomOut') {
+    carZoom = Math.max(-3, Math.min(2, carZoom + (cmd === 'zoomIn' ? 0.7 : -0.7)));
+    carFreeFollow(true);
+    return;
+  }
+  if (cmd === 'end') {
+    if (nav) stopNav(true);
+    clearRoute();
+    ends.to = null;
+    setView('idle');
+    cpPost({ nav: false });
+    carFreeFollow(true);
+    return;
+  }
+  if (cmd === 'home' || cmd === 'work') {
+    const to = savedItem(cmd);
+    if (!to) { cpPost({ toast: (cmd === 'home' ? 'Ev' : 'İş') + ' adresin kayıtlı değil. Telefonda "Ev ve iş adresini kaydet" ile ekleyebilirsin.' }); return; }
+    carRouteTo(to);
+    return;
+  }
+  if (cmd === 'go' && c.to && typeof c.to.lat === 'number') {
+    carRouteTo({ kind: 'place', short: c.to.short || c.to.name || 'Hedef', name: c.to.name || c.to.short || 'Hedef', sub: c.to.sub || '', lon: c.to.lon, lat: c.to.lat });
+  }
+};
+
+// Telefondaki kopya: CarPlay durumu
+function renderCarPlayBanner() {
+  if (CAR) return;
+  let b = $('cpBanner');
+  if (!b) {
+    b = el('div', 'cpbanner surface');
+    b.id = 'cpBanner';
+    document.body.appendChild(b);
+  }
+  b.hidden = !carPlay.connected;
+  b.textContent = carPlay.nav ? 'CarPlay: yönlendirme araba ekranında' : 'CarPlay bağlı';
+}
+window.__laneCarPlay = function (st) {
+  if (CAR) return;
+  const was = carPlay.nav;
+  carPlay.connected = !!(st && st.connected);
+  carPlay.nav = !!(st && st.nav);
+  if (carPlay.nav && !was) stopSpeech();
+  renderCarPlayBanner();
+};
+
+function handoffToCar() {
+  const to = routeInfo.to;
+  nativePost({ type: 'carplay', cmd: { cmd: 'go', to: { name: to.name, short: to.short, sub: to.sub || '', lon: to.lon, lat: to.lat } } });
+  setCardMsg('Rota CarPlay ekranına gönderildi: ' + (to.short || to.name));
+}
 
 setView('idle');
 
@@ -6574,6 +6711,7 @@ function start() {
     initLayers();
     recompute();   // once kendi eklediklerin gorunsun
     loadCameras();
+    if (CAR) { cpPost({ nav: false }); carStartFree(); }
   });
 
   // Kamera ekleme: dugme, sag tik veya uzun basma
