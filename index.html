@@ -1376,14 +1376,14 @@ function turnArrow(coords, cum, at) {
     const e = pointAlong(coords, cum, Math.min(total, at + 24));
     pts = [[0, 0], [e.ux * 20, e.uy * 20]];
   }
-  const sm = pts.length > 2 ? smoothPath(pts, 2, 3, 3) : pts;
+  const sm = pts.length > 2 ? smoothPath(pts, 1.5, 2, 3) : pts;
   const n = sm.length;
   let ux = sm[n - 1][0] - sm[n - 2][0], uy = sm[n - 1][1] - sm[n - 2][1];
   const l = Math.hypot(ux, uy) || 1;
   ux /= l; uy /= l;
   const E = sm[n - 1];
   const px = -uy, py = ux;
-  const W = 5.2, Lh = 8.5;
+  const W = 6, Lh = 9.5;
   const tri = [
     [E[0] + px * W - ux * 0.6, E[1] + py * W - uy * 0.6],
     [E[0] + ux * Lh, E[1] + uy * Lh],
@@ -2560,22 +2560,22 @@ function initLayers() {
   map.addSource('turn', { type: 'geojson', data: empty });
   try {
     map.addLayer({
-      id: 'turn-casing', type: 'line', source: 'turn', slot: 'middle', layout: round,
+      id: 'turn-casing', type: 'line', source: 'turn', slot: 'top', layout: round,
       filter: ['==', ['get', 'k'], 'line'],
       paint: { 'line-color': c.a, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 12, 18, 25], 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-head-casing', type: 'line', source: 'turn', slot: 'middle', layout: { 'line-join': 'round' },
+      id: 'turn-head-casing', type: 'line', source: 'turn', slot: 'top', layout: { 'line-join': 'round' },
       filter: ['==', ['get', 'k'], 'head'],
       paint: { 'line-color': c.a, 'line-width': 5, 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-line', type: 'line', source: 'turn', slot: 'middle', layout: round,
+      id: 'turn-line', type: 'line', source: 'turn', slot: 'top', layout: round,
       filter: ['==', ['get', 'k'], 'line'],
       paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 7, 18, 15], 'line-emissive-strength': 1 }
     });
     map.addLayer({
-      id: 'turn-head', type: 'fill', source: 'turn', slot: 'middle',
+      id: 'turn-head', type: 'fill', source: 'turn', slot: 'top',
       filter: ['==', ['get', 'k'], 'head'],
       paint: { 'fill-color': '#ffffff', 'fill-emissive-strength': 1 }
     });
