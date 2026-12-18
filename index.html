@@ -660,6 +660,22 @@
     padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
   .cpbanner::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #30a46c; }
   body.navmode .cpbanner { bottom: auto; top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--spot-h, 0px) + 150px); }
+  /* ---------- CarPlay v2 ---------- */
+  body.carplay .spdbox { top: calc(var(--cpt, 0px) + 56px) !important; bottom: auto !important; left: auto !important; right: calc(var(--cpr, 0px) + 10px) !important; transform: scale(.8); transform-origin: right top; }
+  body.carplay .mapboxgl-ctrl-bottom-left { left: var(--cpl, 0px); }
+  body.carplay .ui { left: calc(var(--cpl, 0px) + 50%) !important; }
+  body.carplay #spot { display: block !important; top: auto !important; bottom: calc(var(--cpb, 0px) + 10px); left: auto !important; right: calc(var(--cpr, 0px) + 68px); transform: none; }
+  body.carplay #spot[hidden] { display: none !important; }
+  body.carplay #spot .spot-ctl, body.carplay #spot .sp-fold, body.carplay #spot .spot-mini { display: none !important; }
+  body.carplay #spot .spot-card { width: 230px; padding: 6px 10px 6px 6px; }
+  .cpbanner.tap { cursor: pointer; }
+  /* Ev hedefi: sicak bir ev ikonu */
+  .mk-home { width: 34px; height: 38px; border-radius: 12px 12px 12px 3px; background: var(--hc, #6b5cff); display: grid; place-items: center;
+    box-shadow: 0 6px 16px rgba(40, 30, 120, .35), 0 0 0 3px #fff; transform: rotate(-45deg) translate(0, 0); }
+  .mk-home { transform: none; border-radius: 12px; }
+  .mk-home svg { width: 24px; height: 24px; }
+  .mk-home::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 10px; height: 10px; background: var(--hc, #6b5cff);
+    transform: translateX(-50%) rotate(45deg); box-shadow: 3px 3px 0 0 #fff; border-radius: 0 0 2px 0; }
   .cq-poi { width: 100%; justify-content: center; margin-top: 8px; font-size: 13px; }
   .cq-poi svg.i { width: 16px; height: 16px; }
 </style>
@@ -1287,9 +1303,26 @@ function lerpAngle(a, b, k) {
   return (a + d * k + 360) % 360;
 }
 
+var UNIT_IMPERIAL = false;   // Ingiltere: mil / yarda (bolgeye gore ayarlanir)
 function fmtDist(m) {
+  if (UNIT_IMPERIAL) {
+    const yd = m * 1.09361;
+    if (yd < 300) return Math.max(0, Math.round(yd / 10) * 10) + ' yd';
+    const mi = m / 1609.344;
+    return mi.toFixed(mi < 10 ? 1 : 0) + ' mi';
+  }
   if (m < 1000) return Math.max(0, Math.round(m / 10) * 10) + ' m';
   return (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
+}
+
+// Sesli mesafe: Ingiltere'de yarda / mil, Turkiye'de metre
+function sayDist(m, step) {
+  if (UNIT_IMPERIAL) {
+    const yd = m * 1.09361;
+    if (yd < 900) return Math.max(step, Math.round(yd / step) * step) + ' yarda';
+    return (m / 1609.344).toFixed(1).replace('.', ',') + ' mil';
+  }
+  return Math.max(step, Math.round(m / step) * step) + ' metre';
 }
 
 // Mapbox manevra tipinden ok ikonu
@@ -2094,6 +2127,7 @@ const REGIONS = {
 function regionAt(lon, lat) { return lat > 35.5 && lat < 42.6 && lon > 25.5 && lon < 45 ? 'tr' : 'uk'; }
 let REGION = REGIONS[jget(LS.region, 'uk')] || REGIONS.uk;
 KX = 111320 * Math.cos(REGION.lat * Math.PI / 180);
+UNIT_IMPERIAL = !REGION.kmh;
 document.body.dataset.region = REGION.id;
 (function () { const u = document.querySelector('.spdUnit'); if (u) u.textContent = REGION.kmh ? 'km/sa' : 'mph'; })();
 function unitLabel() { return REGION.kmh ? 'km/sa' : 'mph'; }
@@ -2651,16 +2685,6 @@ function initLayers() {
       'line-gradient': cometExpr(-1),
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 6.5, 16, 11, 18.5, 19],
       'line-blur': 1,
-      'line-emissive-strength': 1
-    }
-  });
-  // Cekirdek: cizginin ortasinda ince parlak serit (neon tup gorunumu)
-  map.addLayer({
-    id: 'route-core', type: 'line', source: 'route', slot: ROUTE_SLOT, layout: round,
-    paint: {
-      'line-color': '#ffffff', 'line-opacity': c.coreOp,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 13, 2, 16, 3.4, 18.5, 5.5],
-      'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 16, 1.6],
       'line-emissive-strength': 1
     }
   });
@@ -3630,6 +3654,13 @@ function fitRoute(coords, a, b) {
 }
 
 function dotMarker(cls) { return el('div', 'mk ' + cls); }
+const HOUSE_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 15.2 16 6l11 9.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<path d="M8.2 13.6V24a2 2 0 0 0 2 2h11.6a2 2 0 0 0 2-2V13.6L16 7.4z" fill="#fff" opacity=".95"/>' +
+  '<path d="M13.6 26v-5.2a2.4 2.4 0 0 1 4.8 0V26z" fill="var(--hc, #6b5cff)"/><circle cx="21" cy="11" r="1.6" fill="#ffcf6b"/></svg>';
+function endMarker(b) {
+  if (b && b.kind === 'home') { const e = el('div', 'mk mk-home'); e.innerHTML = HOUSE_SVG; return e; }
+  return dotMarker('mk-end');
+}
 
 function drawRoute(a, b, r, animate) {
   const src = map.getSource('route');
@@ -3639,7 +3670,7 @@ function drawRoute(a, b, r, animate) {
   routeMarkers.forEach((m) => m.remove());
   routeMarkers = [
     new mapboxgl.Marker({ element: dotMarker('mk-start') }).setLngLat([a.lon, a.lat]).addTo(map),
-    new mapboxgl.Marker({ element: dotMarker('mk-end') }).setLngLat([b.lon, b.lat]).addTo(map)
+    new mapboxgl.Marker({ element: endMarker(b), anchor: b && b.kind === 'home' ? 'bottom' : 'center' }).setLngLat([b.lon, b.lat]).addTo(map)
   ];
   routeAnim = reduceMotion ? null : { t0: animate ? performance.now() + 500 : performance.now() - DRAW_MS, drawn: false };
 }
@@ -3742,6 +3773,8 @@ async function planRoute() {
 }
 
 function clearRoute() {
+  // Arabaya gonderilen rotayi telefonda kapatmak araba ekranindaki yonlendirmeyi de bitirir
+  if (!CAR && NATIVE && carPlay && carPlay.handed) { carPlay.handed = false; if (carPlay.nav) endCarGuidance(); }
   if (nav) stopNav(true);
   setKeyif(false);
   $('incNote').hidden = true;
@@ -3829,7 +3862,7 @@ function renderRouteResult() {
 
 /* ---------- 3B arac: three.js ile ozel harita katmani ---------- */
 const CAR_LEN = 4.7;   // metre, modelin gercek boyu
-const CAR_PX = 90;     // ekranda hedeflenen boy (piksel), zoom degisse de sabit
+const CAR_PX = CAR ? 52 : 90;     // ekranda hedeflenen boy (piksel); CarPlay ekraninda daha kucuk
 const car3d = {
   ok: typeof THREE !== 'undefined', added: false, visible: false, envDone: false,
   lon: 0, lat: 0, brg: 0, scene: null, camera: null, renderer: null, head: null, mats: null,
@@ -4197,6 +4230,12 @@ function navPadding(f) {
     const nb = $('navBottom');
     dockPad = nb && !nb.hidden ? Math.max(0, Math.min(H * 0.35, H - nb.querySelector('.navbot').getBoundingClientRect().top)) : 0;
   }
+  if (CAR) {
+    // CarPlay: soldaki dock + yonlendirme karti; arac sagdaki bos alanda dursun
+    const W = map.getContainer().clientWidth;
+    const ins = carInsets;
+    return { top: Math.round(H * (f === undefined ? 0.45 : f) * 0.8) + ins.t, bottom: ins.b + 8, left: ins.l + Math.round((nav ? 0.42 : 0.12) * (W - ins.l)), right: ins.r };
+  }
   return { top: Math.round(H * (f === undefined ? 0.45 : f)), bottom: Math.round(dockPad * 0.85), left: 0, right: 0 };
 }
 
@@ -4262,7 +4301,7 @@ function stopSpeech() {
 
 function speak(text) {
   if (!nav || !nav.sound || !text) return;
-  if (!CAR && carPlay.nav) return;   // CarPlay ekrani zaten konusuyor
+  if (!CAR && carPlay && carPlay.nav) return;   // CarPlay ekrani zaten konusuyor
   if (NATIVE) { nativePost({ type: 'speak', text: text, lang: 'tr-TR' }); return; }
   if (!('speechSynthesis' in window)) return;
   try {
@@ -4323,7 +4362,7 @@ document.addEventListener('click', unlockAudio);
 function startNav(mode) {
   if (!routeInfo || !map || !loaded) return;
   // CarPlay bagliyken telefondan baslatilan surus araba ekranina gider
-  if (mode === 'gps' && !CAR && NATIVE && carPlay.connected) { handoffToCar(); return; }
+  if (mode === 'gps' && !CAR && NATIVE && carPlay && carPlay.connected) { handoffToCar(); return; }
   if (nav) stopNav(true);
   if (mode === 'gps' && !geoOK) {
     setCardMsg('Bu tarayıcıda konum kullanılamıyor. "Sürüşü izle" ile önizleyebilirsin.', true);
@@ -4402,6 +4441,7 @@ function startNav(mode) {
 }
 
 function stopNav(silent, keepSpeech) {
+  if (!CAR && NATIVE && carPlay && carPlay.nav) endCarGuidance();
   if (!nav) return;
   try { saveTrip(); } catch (e) { /* kayit olmazsa sorun degil */ }
   trimRoute([0, 0]);
@@ -4495,7 +4535,7 @@ function moveNav(lon, lat, targetBrg, along, seg, onRoute, now) {
     nav.turnFocus = null;
     clearTurnArrow();
   }
-  nav.camZoom += (tz + (CAR ? carZoom : 0) - nav.camZoom) * 0.05;
+  nav.camZoom += (tz + (CAR ? carZoom - 0.9 : 0) - nav.camZoom) * 0.05;
   nav.camPitch += (tp - nav.camPitch) * 0.05;
   nav.focusK += (fk - nav.focusK) * 0.05;
 
@@ -4867,7 +4907,7 @@ function renderCamAlert() {
   if (d <= ALERT_M && !nav.alerted.has(c.key)) {
     nav.alerted.add(c.key);
     chime();
-    speak((zone ? 'Ortalama hız bölgesi başlıyor' : camLabel(c)) + ', ' + Math.max(50, Math.round(d / 50) * 50) + ' metre' +
+    speak((zone ? 'Ortalama hız bölgesi başlıyor' : camLabel(c)) + ', ' + sayDist(d, 50) +
       (lim ? '. Limit ' + lim + ' mil' : ''));
   }
 }
@@ -4912,6 +4952,7 @@ function setRegion(id, fly) {
   const changed = REGION.id !== id;
   REGION = REGIONS[id];
   KX = 111320 * Math.cos(REGION.lat * Math.PI / 180);
+  UNIT_IMPERIAL = !REGION.kmh;
   jset(LS.region, id);
   document.body.dataset.region = id;
   const u = document.querySelector('.spdUnit');
@@ -6075,7 +6116,7 @@ function incNavCheck() {
   if (!nav.incAlerted.has(k) && d > 120) {
     nav.incAlerted.add(k);
     ping('soft');
-    speak(Math.max(100, Math.round(d / 100) * 100) + ' metre ileride ' + (INC_LABELS[next.type] || 'olay').toLowerCase());
+    speak(sayDist(d, 100) + ' ileride ' + (INC_LABELS[next.type] || 'olay').toLowerCase());
   }
 }
 
@@ -6582,6 +6623,7 @@ $('spotMini').addEventListener('click', () => { spotUi.open = true; jset(LS.spot
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && spotConnected()) spotPoll(); });
 
 if (!CAR) spotHandleRedirect().then(() => { renderSpot(); if (spotConnected()) spotPoll(); });
+else { spotUi.show = true; spotUi.open = true; renderSpot(); if (spotConnected()) spotPoll(); }
 
 /* Netlify'in ucretsiz planda sag alta ekledigi "Powered by Netlify" rozeti: kontrolleri ortmesin diye alt arayuzu yukari al */
 function badgeInset() {
@@ -6609,7 +6651,7 @@ setTimeout(badgeInset, 1500);
    - Telefondaki kopya CarPlay'in durumunu bilir: arabada yonlendirme varken susar,
      telefondan baslatilan surusu araba ekranina gonderir.
    ===================================================================== */
-const carPlay = { connected: false, nav: false };
+var carPlay = { connected: false, nav: false, handed: false };
 let carZoom = 0;
 let carWatch = null;
 let carFollowAt = 0;
@@ -6620,13 +6662,15 @@ function cpNavState(remain, st, d, secs) {
   if (!CAR || !nav || !routeInfo) return;
   const now = Date.now();
   const icon = st ? maneuverIcon(st) : 'flag';
-  const instr = st ? (st.instr || 'Rotayı takip et') : 'Varış noktası';
+  // Kart kisa olsun: ok yonu zaten gosteriyor, sadece yol adi (yoksa kisa cumle)
+  const road = st ? (st.name || st.ref || '') : '';
+  const instr = st ? (st.type === 'arrive' ? 'Varış' : (road || st.instr || 'Rotayı takip et')) : 'Varış';
   const key = icon + '|' + instr;
   if (key === nav.cpKey && now - (nav.cpAt || 0) < 1000) return;
   nav.cpKey = key;
   nav.cpAt = now;
   cpPost({
-    nav: true, instr: instr, icon: icon, dist: Math.round(d), remain: Math.round(remain), remainS: Math.round(secs),
+    nav: true, instr: instr, long: st ? st.instr : '', icon: icon, dist: Math.round(d), remain: Math.round(remain), remainS: Math.round(secs), imperial: UNIT_IMPERIAL,
     dest: routeInfo.to.short || routeInfo.to.name || 'Hedef',
     dLat: routeInfo.to.lat, dLon: routeInfo.to.lon, oLat: routeInfo.from.lat, oLon: routeInfo.from.lon
   });
@@ -6640,7 +6684,7 @@ function carFreeFollow(force) {
   carFollowAt = now;
   const brg = (lastMe.heading !== null && lastMe.heading !== undefined) ? lastMe.heading : map.getBearing();
   carSet(lastMe.lon, lastMe.lat, brg);
-  map.easeTo({ center: [lastMe.lon, lastMe.lat], bearing: brg, zoom: 16.4 + carZoom, pitch: 55, padding: navPadding(0.45), duration: 1000, easing: (t) => t });
+  map.easeTo({ center: [lastMe.lon, lastMe.lat], bearing: brg, zoom: 15.6 + carZoom, pitch: 50, padding: navPadding(0.45), duration: 1000, easing: (t) => t });
 }
 
 function carStartFree() {
@@ -6685,9 +6729,50 @@ window.__laneCarCmd = function (c) {
     carRouteTo(to);
     return;
   }
+  if (cmd === 'spot' || cmd === 'spotNext') {
+    spotCmd(cmd === 'spot' ? 'toggle' : 'next');
+    return;
+  }
   if (cmd === 'go' && c.to && typeof c.to.lat === 'number') {
     carRouteTo({ kind: 'place', short: c.to.short || c.to.name || 'Hedef', name: c.to.name || c.to.short || 'Hedef', sub: c.to.sub || '', lon: c.to.lon, lat: c.to.lat });
   }
+};
+
+// CarPlay ekraninin guvenli alanlari (sol dock vb.) native taraftan gelir
+let carInsets = { l: 0, t: 0, r: 0, b: 0 };
+window.__laneCarInsets = function (o) {
+  carInsets = { l: +o.l || 0, t: +o.t || 0, r: +o.r || 0, b: +o.b || 0 };
+  const st = document.body.style;
+  st.setProperty('--cpl', carInsets.l + 'px'); st.setProperty('--cpt', carInsets.t + 'px');
+  st.setProperty('--cpr', carInsets.r + 'px'); st.setProperty('--cpb', carInsets.b + 'px');
+  carFreeFollow(true);
+};
+
+// CarPlay arama: yazilan sozcuk ve kategoriler (en yakindan uzaga)
+window.__laneCarSearch = async function (q) {
+  const t = String(q || '').trim();
+  if (t.length < 2) return [];
+  const r = await suggest(t, 8);
+  return r.map((x) => { const p = splitName(x.name); return { name: p[0], sub: p[1] || '', lon: x.lon, lat: x.lat }; });
+};
+window.__laneCarCategory = async function (k) {
+  const c = POI_CATS.find((x) => x.k === k);
+  if (!c) return [];
+  const o = poiOrigin();
+  const url = 'https://api.mapbox.com/search/searchbox/v1/category/' + c.cat + '?language=' + (REGION.id === 'tr' ? 'tr' : 'en') +
+    '&limit=10&proximity=' + o.lon.toFixed(5) + ',' + o.lat.toFixed(5) + '&access_token=' + TOKEN;
+  const res = await fetch(url);
+  if (!res.ok) return [];
+  const j = await res.json();
+  return (j.features || []).map((f) => {
+    const p = f.properties || {};
+    const g = f.geometry && f.geometry.coordinates;
+    if (!g) return null;
+    const name = p.name || p.name_preferred || c.label;
+    if (c.k === 'fuel' && EV_ONLY.test(name + ' ' + (p.brand || ''))) return null;
+    const d = Math.hypot((g[0] - o.lon) * KX, (g[1] - o.lat) * KY);
+    return { name: name, sub: fmtDist(d) + (p.address ? ' · ' + p.address : ''), lon: g[0], lat: g[1], d: d };
+  }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 8);
 };
 
 // Telefondaki kopya: CarPlay durumu
@@ -6697,10 +6782,12 @@ function renderCarPlayBanner() {
   if (!b) {
     b = el('div', 'cpbanner surface');
     b.id = 'cpBanner';
+    b.addEventListener('click', () => { if (carPlay.nav) endCarGuidance(); });
     document.body.appendChild(b);
   }
   b.hidden = !carPlay.connected;
-  b.textContent = carPlay.nav ? 'CarPlay: yönlendirme araba ekranında' : 'CarPlay bağlı';
+  b.textContent = carPlay.nav ? 'CarPlay\'de yönlendirme sürüyor · Bitir' : 'CarPlay bağlı';
+  b.classList.toggle('tap', carPlay.nav);
 }
 window.__laneCarPlay = function (st) {
   if (CAR) return;
@@ -6711,8 +6798,13 @@ window.__laneCarPlay = function (st) {
   renderCarPlayBanner();
 };
 
+function endCarGuidance() {
+  nativePost({ type: 'carplay', cmd: { cmd: 'end' } });
+}
+
 function handoffToCar() {
   const to = routeInfo.to;
+  carPlay.handed = true;
   nativePost({ type: 'carplay', cmd: { cmd: 'go', to: { name: to.name, short: to.short, sub: to.sub || '', lon: to.lon, lat: to.lat } } });
   setCardMsg('Rota CarPlay ekranına gönderildi: ' + (to.short || to.name));
 }
