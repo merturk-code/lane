@@ -603,6 +603,55 @@
     border-radius: 12px; padding: 14px 16px; font-size: 14px; line-height: 1.5;
   }
 
+
+  /* ================= v16: ayarlar, ses modu, bildirim ================= */
+  .settings { position: fixed; inset: 0; z-index: 40; }
+  .set-scrim { position: absolute; inset: 0; background: rgba(0,0,0,.38); animation: fadeIn .18s ease both; }
+  .set-sheet { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(520px, 100%); box-sizing: border-box;
+    max-height: 86vh; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; background: var(--bg);
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px)); animation: sheetUp .22s cubic-bezier(.2,.8,.2,1) both; }
+  body[data-ui="dark"] .set-sheet { background: rgb(26,28,34); }
+  body:not([data-ui="dark"]) .set-sheet { background: #fff; }
+  @keyframes sheetUp { from { transform: translate(-50%, 30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .set-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 8px; font-size: 18px; }
+  .set-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 8px; }
+  .set-sec { padding: 12px 0 6px; border-top: 1px solid var(--line); }
+  .set-sec:first-child { border-top: 0; }
+  .set-t { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 2px 8px; }
+  .set-note { font-size: 12.5px; color: var(--muted); margin: 7px 2px 2px; line-height: 1.4; }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--field); }
+  .seg button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; border-radius: 11px;
+    background: transparent; color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; padding: 9px 4px; cursor: pointer; }
+  .seg button .i { width: 20px; height: 20px; }
+  .seg button.on { background: var(--inv-bg); color: var(--inv-fg); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .set-row { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; color: var(--fg); font: inherit;
+    font-size: 15px; padding: 10px 2px; cursor: pointer; text-align: left; }
+  .set-row .ic { width: 22px; height: 22px; color: var(--muted); flex: none; }
+  .set-row .ic .i { width: 22px; height: 22px; }
+  .set-row .tx { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .set-row .sub { font-size: 12.5px; color: var(--muted); }
+  .set-row .chev { color: var(--muted); font-size: 18px; }
+  .sw { width: 44px; height: 26px; border-radius: 13px; background: var(--btn-hover); position: relative; flex: none; transition: background .15s; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .sw.on { background: #34c759; }
+  .sw.on::after { transform: translateX(18px); }
+  .set-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin: 0 6px; }
+  .swrow { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 2px; }
+  .swbtn { width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2), 0 0 0 1px var(--line); }
+  .swbtn.on { box-shadow: inset 0 0 0 1px rgba(0,0,0,.2), 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+  .set-sec .bodyrow { grid-template-columns: repeat(4, 1fr); padding: 0 0 8px; }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 74px); transform: translate(-50%, -8px); z-index: 45;
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600;
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+  .toast .i { width: 18px; height: 18px; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.navmode .toast { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 108px); }
+  body.carplay .toast { top: calc(var(--cpt, 0px) + 12px); bottom: auto; }
+  body.carplay .settings { display: none !important; }
+  .nb-snd.dim { opacity: .55; }
+  body.carplay #setBtn { display: none; }
+
   /* ================= v15: sade ekran ================= */
   /* Bulaniklik (backdrop-filter) harita her karede cizilirken iPhone'u yoruyordu: dolu, hafif saydam yuzeyler */
   :root { --bg: rgba(255,255,255,.97); }
@@ -859,6 +908,9 @@
 
 <div class="tools">
   <div class="tw">
+    <button id="setBtn" class="tool surface" type="button" aria-haspopup="dialog" aria-label="Ayarlar" title="Ayarlar"></button>
+  </div>
+  <div class="tw x">
     <button id="moreBtn" class="tool surface" type="button" aria-expanded="false" aria-label="Harita ayarları" title="Harita ayarları"></button>
   </div>
   <div class="tw x">
@@ -913,6 +965,7 @@
     <div id="navProg" class="prog" aria-hidden="true"></div>
     <div class="nb-main">
       <button id="navSound" class="icon-btn nb-snd" type="button"></button>
+      <button id="navSet" class="icon-btn nb-snd" type="button" aria-label="Ayarlar" title="Ayarlar"></button>
       <div class="nb-eta"><span id="nEta" class="big"></span><span id="nSub" class="unit"></span></div>
       <button id="simSpeed" class="chip-btn" type="button" title="Simülasyon hızı" hidden>1×</button>
       <button id="navEnd" class="endbtn" type="button">Bitir</button>
@@ -921,6 +974,14 @@
   </div>
 </div>
 <div id="msg" hidden></div>
+<div id="toast" class="toast surface" role="status" hidden></div>
+<div id="settings" class="settings" hidden>
+  <div class="set-scrim"></div>
+  <div class="set-sheet surface" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="set-head"><b id="setTitle">Ayarlar</b><button id="setClose" class="icon-btn" type="button" aria-label="Kapat"></button></div>
+    <div id="setBody" class="set-body"></div>
+  </div>
+</div>
 
 <script>
 /* Mapbox GL JS is Copyright © 2020 Mapbox and subject to the Mapbox Terms of Service ((https://www.mapbox.com/legal/tos/). */
@@ -1090,6 +1151,8 @@ const ICONS = {
   car: '<path d="M5 15l1.6-4.6A2 2 0 0 1 8.5 9h7a2 2 0 0 1 1.9 1.4L19 15"/><rect x="3.5" y="15" width="17" height="4.5" rx="1.6"/><path d="M7 19.5v1.5M17 19.5v1.5"/>',
   sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
+  alertv: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M19 6.5v6.5"/><circle cx="19" cy="17" r="1" fill="currentColor" stroke="none"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   recenter: '<path d="M12 3l7 18-7-4-7 4z"/>',
   flag: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
   st: '<path d="M12 21V5M6 11l6-6 6 6"/>',
@@ -2110,6 +2173,13 @@ let userCams = jget(LS.userCams, []);
 let overrides = jget(LS.overrides, {});
 let visibleTypes = Object.assign({ speed: true, avg: true, red: true }, jget(LS.types, {}));
 let prefs = Object.assign({ light: 'auto', sound: true, car: 'black', traffic: true, photos: true }, jget(LS.ui, {}));
+// v16: ses modu: 'on' (tum yonlendirme), 'alerts' (sadece uyarilar), 'off' (sessiz)
+const VOICE_MODES = ['on', 'alerts', 'off'];
+const VOICE_TR = { on: 'Açık', alerts: 'Sadece uyarılar', off: 'Sessiz' };
+const VOICE_SUB = { on: 'Dönüşler ve tüm uyarılar sesli', alerts: 'Sadece kamera, trafik ve C-Charge uyarıları', off: 'Hiç ses yok' };
+const VOICE_IC = { on: 'sound', alerts: 'alertv', off: 'mute' };
+if (VOICE_MODES.indexOf(prefs.voice) < 0) prefs.voice = prefs.sound === false ? 'off' : 'on';
+function voiceMode() { return nav ? nav.voice : prefs.voice; }
 
 /* ---------- v15: bolgeler (Londra / Istanbul) ---------- */
 const REGIONS = {
@@ -3195,6 +3265,36 @@ function getPosition() {
   });
 }
 
+// v16: baslangic noktasi varsayilan olarak su anki konum ("Konumum"); konum rota hesaplanirken tazelenir
+function hereItem() {
+  const fresh = lastMe && Date.now() - lastMe.t < 120000;
+  return { kind: 'loc', auto: true, short: 'Konumum', name: 'Konumum', sub: 'Şu anki konumun',
+    lon: fresh ? lastMe.lon : undefined, lat: fresh ? lastMe.lat : undefined };
+}
+function defaultFrom(fallback) { return geoOK ? hereItem() : (fallback || null); }
+async function resolveHere(it) {
+  if (!it || it.kind !== 'loc') return it;
+  if (lastMe && Date.now() - lastMe.t < 60000) return Object.assign({}, it, { lon: lastMe.lon, lat: lastMe.lat });
+  const p = await getPosition();
+  lastMe = meFromPos(p, lastMe);
+  return Object.assign({}, it, { lon: lastMe.lon, lat: lastMe.lat });
+}
+// Bos ekranda konumu sessizce taze tut (izin verildiyse), boylece "Konumum" hemen hazir olur
+function warmHere() {
+  if (!geoOK || nav || CAR) return;
+  const go = () => {
+    try {
+      navigator.geolocation.getCurrentPosition((p) => { lastMe = meFromPos(p, lastMe); }, () => {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 15000 });
+    } catch (e) { /* yok say */ }
+  };
+  if (NATIVE) { go(); return; }
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') go(); }).catch(() => {});
+    }
+  } catch (e) { /* yok say */ }
+}
+
 /* ---------- Kart gorunumleri ---------- */
 
 const VIEWS = { idle: 'vIdle', plan: 'vPlan', route: 'vRoute', setup: 'vSetup', stats: 'vStats', poi: 'vPoi' };
@@ -3344,11 +3444,12 @@ async function choose(it) {
 
 function openPlan(resetTo) {
   if (resetTo) ends.to = null;
-  if (!ends.from) ends.from = savedItem('home');
+  if (!ends.from || resetTo) ends.from = defaultFrom(savedItem('home'));
   $('fromIn').value = ends.from ? ends.from.short : '';
   $('toIn').value = ends.to ? ends.to.short : '';
   setCardMsg('');
   setView('plan');
+  warmHere();
   const target = !ends.from ? 'from' : 'to';
   active = target;
   inputFor(target).focus();
@@ -3748,10 +3849,27 @@ function setRouteData(a, b, r, animate) {
 }
 
 async function planRoute() {
-  const a = ends.from, b = ends.to;
+  let a = ends.from;
+  let b = ends.to;
   if (!a || !b) return;
   if (!map || !loaded) { setCardMsg('Harita yükleniyor, birkaç saniye bekle.', true); return; }
   setBusy(true);
+  if (a.kind === 'loc') {
+    setCardMsg('Konum alınıyor...');
+    try {
+      a = await resolveHere(a);
+      ends.from = a;
+    } catch (e) {
+      // Konum alinamazsa kayitli adrese don (ise giderken ev, eve giderken is)
+      const fb = b.kind === 'work' ? savedItem('home') : b.kind === 'home' ? savedItem('work') : null;
+      if (!fb) { setBusy(false); setCardMsg('Konum alınamadı. Konum iznini kontrol et ya da başlangıç noktasını yaz.', true); return; }
+      a = fb;
+      ends.from = fb;
+    }
+  }
+  if (b.kind === 'loc' && typeof b.lat !== 'number') {
+    try { b = await resolveHere(b); ends.to = b; } catch (e) { setBusy(false); setCardMsg('Konum alınamadı.', true); return; }
+  }
   setCardMsg('Rota hesaplanıyor...');
   try {
     const best = await getBestRoute(a, b);
@@ -3763,7 +3881,7 @@ async function planRoute() {
     renderRouteOpts();
     setCardMsg('');
     setView('route');
-    if (a.kind === 'loc') startNav('gps');
+    if (a.kind === 'loc' && !a.auto) startNav('gps');
     else requestAnimationFrame(() => fitRoute(routeInfo.coords, a, b));
   } catch (e) {
     setCardMsg(errText(e), true);
@@ -3791,12 +3909,12 @@ function clearRoute() {
 }
 
 $('goWork').addEventListener('click', () => {
-  ends.from = savedItem('home');
+  ends.from = defaultFrom(savedItem('home'));
   ends.to = savedItem('work');
   planRoute();
 });
 $('goHome').addEventListener('click', () => {
-  ends.from = savedItem('work');
+  ends.from = defaultFrom(savedItem('work'));
   ends.to = savedItem('home');
   planRoute();
 });
@@ -4263,7 +4381,7 @@ function initAudio() {
 
 // seq: [frekans, gecikme sn, sure sn, ses]
 function tones(seq) {
-  if (!nav || !nav.sound || !audioCtx) return;
+  if (!nav || nav.voice === 'off' || !audioCtx) return;
   try {
     const t = audioCtx.currentTime;
     seq.forEach((p) => {
@@ -4284,12 +4402,12 @@ function tones(seq) {
 }
 
 function chime() {
-  if (NATIVE) { if (nav && nav.sound) nativePost({ type: 'tone', kind: 'chime' }); return; }
+  if (NATIVE) { if (nav && nav.voice !== 'off') nativePost({ type: 'tone', kind: 'chime' }); return; }
   tones([[880, 0, 0.35], [1320, 0.14, 0.35]]);
 }
 
 function ping(kind) {
-  if (NATIVE) { if (nav && nav.sound) nativePost({ type: 'tone', kind: kind === 'warn' ? 'warn' : 'soft' }); return; }
+  if (NATIVE) { if (nav && nav.voice !== 'off') nativePost({ type: 'tone', kind: kind === 'warn' ? 'warn' : 'soft' }); return; }
   if (kind === 'warn') tones([[1568, 0, 0.12, 0.3], [1568, 0.17, 0.12, 0.3]]);
   else tones([[1175, 0, 0.3, 0.2]]);
 }
@@ -4299,8 +4417,10 @@ function stopSpeech() {
   try { speechSynthesis.cancel(); } catch (e) { /* yok say */ }
 }
 
-function speak(text) {
-  if (!nav || !nav.sound || !text) return;
+// kind: 'alert' = kamera, trafik, C-Charge, olay uyarisi; digerleri yonlendirme
+function speak(text, kind) {
+  if (!nav || !text || nav.voice === 'off') return;
+  if (nav.voice === 'alerts' && kind !== 'alert') return;
   if (!CAR && carPlay && carPlay.nav) return;   // CarPlay ekrani zaten konusuyor
   if (NATIVE) { nativePost({ type: 'speak', text: text, lang: 'tr-TR' }); return; }
   if (!('speechSynthesis' in window)) return;
@@ -4316,11 +4436,39 @@ function speak(text) {
 }
 
 function updateSoundBtn() {
-  const on = nav ? nav.sound : prefs.sound;
+  const v = voiceMode();
   const b = $('navSound');
-  b.innerHTML = icon(on ? 'sound' : 'mute');
-  b.title = on ? 'Sesli uyarılar açık' : 'Sesli uyarılar kapalı';
+  b.innerHTML = icon(VOICE_IC[v]);
+  b.classList.toggle('dim', v === 'off');
+  b.title = 'Ses: ' + VOICE_TR[v];
   b.setAttribute('aria-label', b.title);
+}
+
+function setVoice(v, quiet) {
+  if (VOICE_MODES.indexOf(v) < 0) return;
+  prefs.voice = v;
+  prefs.sound = v !== 'off';
+  jset(LS.ui, prefs);
+  if (nav) {
+    nav.voice = v;
+    if (v === 'off') stopSpeech();
+  }
+  updateSoundBtn();
+  if (!quiet) toast(icon(VOICE_IC[v]) + '<span>Ses: ' + VOICE_TR[v] + '</span>');
+  if (typeof renderSettings === 'function' && !$('settings').hidden) renderSettings();
+}
+
+let toastT = 0;
+function toast(html) {
+  const t = $('toast');
+  if (!t) return;
+  t.innerHTML = html;
+  t.hidden = false;
+  t.classList.remove('show');
+  void t.offsetWidth;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { t.classList.remove('show'); setTimeout(() => { t.hidden = true; }, 250); }, 1800);
 }
 
 /* Telefon: surus sirasinda ekran kapanmasin */
@@ -4378,7 +4526,7 @@ function startNav(mode) {
     fix: null, dispAlong: null, dispPos: null,
     speed: null, limit: null, over: false, overPingAt: 0,
     turnFocus: null, turnD: null, nextCamKey: null, uiAt: 0, introUntil: now + 1700,
-    sound: prefs.sound !== false,
+    voice: prefs.voice,
     origin: { lon: routeInfo.from.lon, lat: routeInfo.from.lat }, trace: [],
     learned: learnedFor(routeInfo.from, routeInfo.to), checkAt: Date.now() + 90000, offer: null, offerMuteUntil: 0,
     startMs: Date.now(), ccWarned: false, ccInside: false, arriving: null,
@@ -4737,7 +4885,7 @@ function showOffer(r, from, mins) {
   $('offerText').textContent = 'Önünde trafik yoğun. Daha hızlı yol: ' + mins + ' dk kazanç';
   $('navOffer').hidden = false;
   chime();
-  speak('Önünde yoğun trafik var. ' + mins + ' dakika daha hızlı bir yol buldum.');
+  speak('Önünde yoğun trafik var. ' + mins + ' dakika daha hızlı bir yol buldum.', 'alert');
 }
 
 function hideOffer() {
@@ -4883,7 +5031,7 @@ function renderCamAlert() {
     if (!nav.zoneOn) { nav.zoneOn = inZone; }
     return;
   }
-  if (nav.zoneOn) { nav.zoneOn = null; speak('Ortalama hız bölgesi bitti'); }
+  if (nav.zoneOn) { nav.zoneOn = null; speak('Ortalama hız bölgesi bitti', 'alert'); }
   if (!next || d > SHOW_CAM_M) { box.hidden = true; setNextCam(null); return; }
   const c = next.cam;
   box.hidden = false;
@@ -4908,20 +5056,17 @@ function renderCamAlert() {
     nav.alerted.add(c.key);
     chime();
     speak((zone ? 'Ortalama hız bölgesi başlıyor' : camLabel(c)) + ', ' + sayDist(d, 50) +
-      (lim ? '. Limit ' + lim + ' mil' : ''));
+      (lim ? '. Limit ' + lim + (REGION.kmh ? ' kilometre' : ' mil') : ''), 'alert');
   }
 }
 
 $('navStart').addEventListener('click', () => startNav('gps'));
 $('simBtn').addEventListener('click', () => startNav('sim'));
 $('navEnd').addEventListener('click', () => stopNav(false));
+// Navigasyonda ses dugmesi: Acik -> Sadece uyarilar -> Sessiz
 $('navSound').addEventListener('click', () => {
-  if (!nav) return;
-  nav.sound = !nav.sound;
-  prefs.sound = nav.sound;
-  jset(LS.ui, prefs);
-  if (!nav.sound) stopSpeech();
-  updateSoundBtn();
+  const v = voiceMode();
+  setVoice(VOICE_MODES[(VOICE_MODES.indexOf(v) + 1) % VOICE_MODES.length]);
 });
 $('navRecenter').addEventListener('click', () => {
   const p = carPos();
@@ -5300,7 +5445,7 @@ function ccNavCheck(lon, lat) {
       nav.ccWarned = true;
       showCcCard(fmtDist(d) + ' sonra Congestion Charge bölgesi · £' + CC.price);
       ping('soft');
-      speak('Congestion Charge bölgesine yaklaşıyorsun. Ücret ' + CC.price + ' pound.');
+      speak('Congestion Charge bölgesine yaklaşıyorsun. Ücret ' + CC.price + ' pound.', 'alert');
     }
   }
   if (nav.mode !== 'gps') return;
@@ -5308,7 +5453,7 @@ function ccNavCheck(lon, lat) {
   if (inside && !nav.ccInside && ccCharging(now)) {
     if (ccRecordEntry()) {
       showCcCard('Congestion Charge bölgesine girdin · £' + CC.price + ' · bugün gece yarısına kadar öde');
-      speak('Congestion Charge bölgesine girdin. Bugün gece yarısına kadar ödemeyi unutma.');
+      speak('Congestion Charge bölgesine girdin. Bugün gece yarısına kadar ödemeyi unutma.', 'alert');
     }
   }
   nav.ccInside = inside;
@@ -6116,7 +6261,7 @@ function incNavCheck() {
   if (!nav.incAlerted.has(k) && d > 120) {
     nav.incAlerted.add(k);
     ping('soft');
-    speak(sayDist(d, 100) + ' ileride ' + (INC_LABELS[next.type] || 'olay').toLowerCase());
+    speak(sayDist(d, 100) + ' ileride ' + (INC_LABELS[next.type] || 'olay').toLowerCase(), 'alert');
   }
 }
 
@@ -6729,6 +6874,12 @@ window.__laneCarCmd = function (c) {
     carRouteTo(to);
     return;
   }
+  if (cmd === 'voice') { setVoice(c.mode); return; }
+  if (cmd === 'traffic') { prefs.traffic = prefs.traffic === false; jset(LS.ui, prefs); applyTraffic(); return; }
+  if (cmd === 'light') { if (LIGHT_OPTS.indexOf(c.mode) >= 0) { prefs.light = c.mode; jset(LS.ui, prefs); applyLight(); } return; }
+  if (cmd === 'avoid' && (c.k === 'cc' || c.k === 'toll')) {
+    const av = avoidPrefs(); av[c.k] = !av[c.k]; prefs.avoid = av; jset(LS.ui, prefs); renderAvoidRow(); return;
+  }
   if (cmd === 'spot' || cmd === 'spotNext') {
     spotCmd(cmd === 'spot' ? 'toggle' : 'next');
     return;
@@ -6891,14 +7042,219 @@ function start() {
   });
 }
 
+/* ---------- v16: Ayarlar ekrani (her sey tek yerde) ---------- */
+
+function setSec(title) {
+  const sec = el('div', 'set-sec');
+  sec.appendChild(el('div', 'set-t', title));
+  return sec;
+}
+function setSeg(opts, cur, onPick) {
+  const seg = el('div', 'seg');
+  seg.setAttribute('role', 'radiogroup');
+  opts.forEach((o) => {
+    const b = el('button', cur === o.id ? 'on' : '');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(cur === o.id));
+    if (o.ic) b.insertAdjacentHTML('beforeend', icon(o.ic));
+    b.appendChild(el('span', '', o.label));
+    b.addEventListener('click', () => onPick(o.id));
+    seg.appendChild(b);
+  });
+  return seg;
+}
+function setToggle(label, sub, on, onTap, lead) {
+  const b = el('button', 'set-row');
+  b.type = 'button';
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', String(!!on));
+  if (lead) b.appendChild(lead);
+  const tx = el('span', 'tx');
+  tx.appendChild(el('span', '', label));
+  if (sub) tx.appendChild(el('span', 'sub', sub));
+  b.appendChild(tx);
+  b.appendChild(el('span', 'sw' + (on ? ' on' : '')));
+  b.addEventListener('click', onTap);
+  return b;
+}
+function setLink(ic, label, sub, onTap) {
+  const b = el('button', 'set-row');
+  b.type = 'button';
+  const i = el('span', 'ic');
+  i.innerHTML = icon(ic);
+  b.appendChild(i);
+  const tx = el('span', 'tx');
+  tx.appendChild(el('span', '', label));
+  if (sub) tx.appendChild(el('span', 'sub', sub));
+  b.appendChild(tx);
+  b.appendChild(el('span', 'chev', '›'));
+  b.addEventListener('click', onTap);
+  return b;
+}
+
+function renderSettings() {
+  const body = $('setBody');
+  if (!body) return;
+  const keep = body.scrollTop;
+  body.replaceChildren();
+
+  // Ses
+  const snd = setSec('Sesli yönlendirme');
+  snd.appendChild(setSeg(VOICE_MODES.map((v) => ({ id: v, label: VOICE_TR[v], ic: VOICE_IC[v] })), prefs.voice, (v) => setVoice(v, true)));
+  snd.appendChild(el('div', 'set-note', VOICE_SUB[prefs.voice] + (nav ? '' : '. Sürüş sırasında alttaki ses düğmesiyle de değiştirebilirsin.')));
+  body.appendChild(snd);
+
+  // Harita
+  const mp = setSec('Harita');
+  mp.appendChild(setSeg(LIGHT_OPTS.map((k) => ({ id: k, label: LIGHT_TR[k], ic: k })), prefs.light, (k) => {
+    prefs.light = k; jset(LS.ui, prefs); applyLight(); renderSettings();
+  }));
+  mp.appendChild(setToggle('Trafik', 'Yollarda canlı yoğunluk', prefs.traffic !== false, () => {
+    prefs.traffic = prefs.traffic === false; jset(LS.ui, prefs); applyTraffic(); renderSettings();
+  }));
+  mp.appendChild(setToggle('Fotoğraf noktaları', 'Araba fotoğrafı için güzel yerler', prefs.photos !== false, () => {
+    prefs.photos = prefs.photos === false; jset(LS.ui, prefs); applyPhotos(); renderSettings();
+  }));
+  body.appendChild(mp);
+
+  // Kameralar
+  const cm = setSec('Kameralar');
+  const counts = { speed: 0, avg: 0, red: 0 };
+  allCams().forEach((c) => { if (counts[c.type] !== undefined) counts[c.type] += 1; });
+  ['speed', 'avg', 'red'].forEach((t) => {
+    if (!counts[t]) return;
+    const dot = el('span', 'set-dot');
+    dot.style.background = COLORS[t];
+    cm.appendChild(setToggle(SHORT[t] + ' kameraları', counts[t] + ' kamera · ' + REGION.name, visibleTypes[t], () => {
+      visibleTypes[t] = !visibleTypes[t]; jset(LS.types, visibleTypes); applyTypeFilter(); renderPills(allCams()); renderSettings();
+    }, dot));
+  });
+  if (!nav) cm.appendChild(setLink('camplus', 'Haritaya kamera ekle', 'Eksik bir kamerayı kendin işaretle', () => { closeSettings(); setAddMode(true); }));
+  cm.appendChild(el('div', 'set-note', REGION.src));
+  body.appendChild(cm);
+
+  // Rota tercihleri
+  const rt = setSec('Rota');
+  const av = avoidPrefs();
+  const flip = (k) => () => {
+    const a = avoidPrefs(); a[k] = !a[k]; prefs.avoid = a; jset(LS.ui, prefs); renderAvoidRow();
+    if (!nav && routeInfo && ends.from && ends.to) planRoute();
+    renderSettings();
+  };
+  if (REGION.id === 'uk') rt.appendChild(setToggle('Congestion Charge bölgesinden kaçın', ccCharging(Date.now()) ? 'Şu an ücretli saatler' : 'Şu an ücretsiz', av.cc, flip('cc')));
+  rt.appendChild(setToggle('Ücretli yollardan kaçın', '', av.toll, flip('toll')));
+  rt.appendChild(setToggle('Otoyollardan kaçın', '', av.motorway, flip('motorway')));
+  body.appendChild(rt);
+
+  // Bolge
+  if (!nav) {
+    const rg = setSec('Bölge');
+    rg.appendChild(setSeg(Object.keys(REGIONS).map((id) => ({ id: id, label: REGIONS[id].name })), REGION.id, (id) => {
+      setRegion(id, true); renderSettings();
+    }));
+    rg.appendChild(el('div', 'set-note', 'Konumuna göre kendiliğinden değişir.'));
+    body.appendChild(rg);
+  }
+
+  // Arac
+  const cr = setSec('Araç');
+  const bodies = el('div', 'bodyrow');
+  BODY_ORDER.forEach((id) => {
+    const on = (prefs.body || 'coupe') === id;
+    const b = el('button', 'bodychip');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(on));
+    const ic = el('span', 'bodyic');
+    ic.innerHTML = bodySvg(id);
+    b.appendChild(ic);
+    b.appendChild(el('span', 'bodyname', CAR_BODIES[id].name));
+    b.addEventListener('click', () => { setCarBody(id); renderSettings(); });
+    bodies.appendChild(b);
+  });
+  cr.appendChild(bodies);
+  const sws = el('div', 'swrow');
+  CAR_COLORS.forEach((c) => {
+    const b = el('button', 'swbtn' + (prefs.car === c.id ? ' on' : ''));
+    b.type = 'button';
+    b.style.background = c.hex;
+    b.title = c.name;
+    b.setAttribute('aria-label', c.name);
+    b.setAttribute('aria-pressed', String(prefs.car === c.id));
+    b.addEventListener('click', () => { prefs.car = c.id; jset(LS.ui, prefs); refreshCar(); renderSettings(); });
+    sws.appendChild(b);
+  });
+  cr.appendChild(sws);
+  body.appendChild(cr);
+
+  // Spotify
+  const sp = setSec('Spotify');
+  if (!SPOT_ID) sp.appendChild(el('div', 'set-note', 'Spotify bağlantısı hazırlanıyor.'));
+  else if (!spotConnected()) sp.appendChild(setLink('note', 'Spotify\'ı bağla', 'Çalan şarkı ve kontroller haritada çıkar', () => { closeSettings(); spotLogin(); }));
+  else {
+    sp.appendChild(setToggle('Çalan şarkı kartı', 'Haritanın üstünde', !!spotUi.show, () => {
+      spotUi.show = !spotUi.show; jset(LS.spotUi, spotUi); renderSpot(); if (spotUi.show) spotPoll(); renderSettings();
+    }));
+    sp.appendChild(setLink('close', 'Bağlantıyı kes', '', () => { spotLogout(); renderSettings(); }));
+  }
+  body.appendChild(sp);
+
+  // Adresler
+  if (!nav) {
+    const ad = setSec('Adresler');
+    const h = savedItem('home'), w = savedItem('work');
+    ad.appendChild(setLink('home', 'Ev ve iş adresleri', (h ? 'Ev: ' + h.name.split(',')[0] : 'Ev kayıtlı değil') + ' · ' + (w ? 'İş: ' + w.name.split(',')[0] : 'İş kayıtlı değil'), () => { closeSettings(); openSetup(); }));
+    ad.appendChild(el('div', 'set-note', 'Başlangıç noktası her zaman şu anki konumun olur.'));
+    body.appendChild(ad);
+  }
+  body.scrollTop = keep;
+}
+
+function openSettings() {
+  closeMenus();
+  renderSettings();
+  $('settings').hidden = false;
+  $('setBody').scrollTop = 0;
+}
+function closeSettings() { $('settings').hidden = true; }
+$('setBtn').innerHTML = icon('gear');
+$('navSet').innerHTML = icon('gear');
+$('setClose').innerHTML = icon('close');
+$('setBtn').addEventListener('click', (e) => { e.stopPropagation(); openSettings(); });
+$('navSet').addEventListener('click', (e) => { e.stopPropagation(); openSettings(); });
+$('setClose').addEventListener('click', closeSettings);
+document.querySelector('#settings .set-scrim').addEventListener('click', closeSettings);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
+
+// Telefonda ve CarPlay'de ayni ayarlar: diger ekran degistirince hemen uygula
+window.addEventListener('storage', (e) => {
+  if (e.key !== LS.ui || !e.newValue) return;
+  try {
+    const n = JSON.parse(e.newValue);
+    if (n.voice && n.voice !== prefs.voice) setVoice(n.voice, CAR ? false : true);
+    if (n.traffic !== prefs.traffic) { prefs.traffic = n.traffic; applyTraffic(); }
+    if (n.light && n.light !== prefs.light) { prefs.light = n.light; applyLight(); }
+  } catch (err) { /* yok say */ }
+});
+
+// CarPlay ayarlari (native liste sablonu icin)
+window.__laneCarSettings = function () {
+  return { voice: prefs.voice, traffic: prefs.traffic !== false, light: prefs.light, cc: !!avoidPrefs().cc, toll: !!avoidPrefs().toll, uk: REGION.id === 'uk' };
+};
+
+// Uygulamaya her donuste konumu tazele
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') warmHere(); });
+
 // Telefon uygulamasinda acilista bolgeyi konumdan sec (Londra / Istanbul)
 if (NATIVE) {
   setTimeout(() => {
     try {
-      navigator.geolocation.getCurrentPosition((p) => regionFromGps(p.coords.longitude, p.coords.latitude, true), () => {}, { maximumAge: 600000, timeout: 20000 });
+      navigator.geolocation.getCurrentPosition((p) => { regionFromGps(p.coords.longitude, p.coords.latitude, true); lastMe = meFromPos(p, lastMe); lastMe.t = Math.min(Date.now(), p.timestamp || Date.now()); }, () => {}, { maximumAge: 600000, timeout: 20000 });
     } catch (e) { /* konum yoksa son bolge kalir */ }
   }, 1500);
 }
+
+if (!NATIVE) setTimeout(warmHere, 2500);
 
 start();
 
